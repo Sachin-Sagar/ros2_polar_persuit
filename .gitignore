@@ -1,7 +1,7 @@
-# ROS 2 / colcon generated directories
-build/
-install/
-log/
+# ROS 2 / colcon generated directories (workspace root)
+/build/
+/install/
+/log/
 
 # CMake / compiler artifacts
 compile_commands.json
@@ -18,14 +18,22 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+.pytest_cache/
+
+# ROS 2 bag recordings
+*.bag
+*.db3
+*.mcap
 
 # TF2 view_frames generated outputs
 frames_*.gv
 frames_*.pdf
 
-# IDE / editor files
+# IDE / editor / language server files
 .vscode/
 .idea/
+.clangd/
+.cache/
 *.swp
 *.swo
 *~
