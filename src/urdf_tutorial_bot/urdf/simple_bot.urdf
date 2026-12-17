@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<!--
+  Simple wheeled robot URDF model ("simple_bot").
+  Kinematic tree:
+    base_link (chassis)
+    ├── left_wheel  (via left_wheel_joint, continuous)
+    ├── right_wheel (via right_wheel_joint, continuous)
+    └── sensor_link (via sensor_joint, fixed)
+-->
+<robot name="simple_bot">
+
+    <!-- Shared RGBA material palette referenced by link <visual> blocks -->
+    <material name="blue">
+        <color rgba="0.1 0.4 0.8 1.0"/>
+    </material>
+
+    <material name="dark_grey">
+        <color rgba="0.2 0.2 0.2 1.0"/>
+    </material>
+
+    <material name="orange">
+        <color rgba="0.9 0.4 0.1 1.0"/>
+    </material>
+
+    <!-- Root chassis link: 0.6 m (X) x 0.4 m (Y) x 0.15 m (Z) -->
+    <link name="base_link">
+        <visual>
+            <geometry>
+                <box size="0.6 0.4 0.15"/>
+            </geometry>
+            <material name="blue"/>
+        </visual>
+    </link>
+
+    <!-- Left wheel: cylinder rotated pi/2 rad about X so its axis aligns with the Y axle -->
+    <link name="left_wheel">
+        <visual>
+            <origin rpy="1.571 0 0" xyz="0 0 0"/>
+            <geometry>
+                <cylinder length="0.05" radius="0.1"/>
+            </geometry>
+            <material name="dark_grey"/>
+        </visual>
+    </link>
+
+    <!-- Continuous revolute joint spinning around the Y axis -->
+    <joint name="left_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="left_wheel"/>
+        <origin xyz="-0.15 0.225 -0.05"/>
+        <axis xyz="0 1 0"/>
+    </joint>
+
+    <!-- Right wheel: mirrors left_wheel on the negative Y side -->
+    <link name="right_wheel">
+        <visual>
+            <origin rpy="1.571 0 0" xyz="0 0 0"/>
+            <geometry>
+                <cylinder length="0.05" radius="0.1"/>
+            </geometry>
+            <material name="dark_grey"/>
+        </visual>
+    </link>
+
+    <joint name="right_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="right_wheel"/>
+        <origin xyz="-0.15 -0.225 -0.05"/>
+        <axis xyz="0 1 0"/>
+    </joint>
+
+    <!-- Front-mounted sensor block -->
+    <link name="sensor_link">
+        <visual>
+            <geometry>
+                <box size="0.08 0.12 0.06"/>
+            </geometry>
+            <material name="orange"/>
+        </visual>
+    </link>
+
+    <!-- Fixed mount on top-front of base_link (published on /tf_static by robot_state_publisher) -->
+    <joint name="sensor_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="sensor_link"/>
+        <origin xyz="0.26 0.0 0.105"/>
+    </joint>
+
+</robot>

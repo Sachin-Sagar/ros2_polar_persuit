@@ -1,0 +1,35 @@
+# ROS 2 / colcon generated directories
+build/
+install/
+log/
+
+# CMake / compiler artifacts
+compile_commands.json
+CMakeCache.txt
+CMakeFiles/
+*.o
+*.obj
+*.so
+*.dylib
+*.a
+
+# Python bytecode & caches (e.g., launch/__pycache__)
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# TF2 view_frames generated outputs
+frames_*.gv
+frames_*.pdf
+
+# IDE / editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS artifacts
+.DS_Store
+Thumbs.db
