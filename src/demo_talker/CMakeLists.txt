@@ -9,6 +9,10 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(tutorial_interfaces REQUIRED)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -28,8 +32,18 @@ target_link_libraries(talker_node
   std_msgs::std_msgs
 )
 
+add_executable(polar_pi_controller_node src/polar_pi_controller_node.cpp)
+target_link_libraries( polar_pi_controller_node PUBLIC
+rclcpp::rclcpp
+tf2::tf2
+tf2_ros::tf2_ros
+${geometry_msgs_TARGETS}
+${tutorial_interfaces_TARGETS}
+)
+
 install(TARGETS
   talker_node
+  polar_pi_controller_node
   DESTINATION lib/${PROJECT_NAME}
 )
 

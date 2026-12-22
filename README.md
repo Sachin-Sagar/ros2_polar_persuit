@@ -13,11 +13,12 @@ A ROS 2 workspace is organized into four main directories:
 ```text
 ros2_polar_persuit/
 ├── src/                                  # Source space: contains your ROS 2 packages
-│   ├── demo_talker/                      # Publisher demo package (topics & timers)
-│   │   ├── CMakeLists.txt                # CMake build configuration
+│   ├── demo_talker/                      # Minimal publisher & closed-loop Polar PI controller
+│   │   ├── CMakeLists.txt                # Builds talker_node and polar_pi_controller_node
 │   │   ├── package.xml                   # ROS 2 package manifest & dependencies
 │   │   ├── include/demo_talker/          # C++ header files (if any)
 │   │   └── src/
+│   │       ├── polar_pi_controller_node.cpp # PolarPIControllerNode (/detected_obstacle -> /cmd_vel)
 │   │       └── talker.cpp                # Node implementation (MinimalPublisher)
 │   ├── tutorial_interfaces/              # Custom ROS 2 message & service definitions
 │   │   ├── CMakeLists.txt                # Generates C++/Python code via rosidl
@@ -64,6 +65,7 @@ ros2_polar_persuit/
 ├── install/                              # Install space: compiled binaries and setup scripts (gitignored)
 ├── log/                                  # Log space: logs from colcon build/test runs (gitignored)
 ├── .gitignore                            # Ignores build/, install/, log/, IDE & generated artifacts
+├── GEMINI.md                             # Project assistant rules (diagnose/explain; no unrequested edits)
 ├── INTRO_TO_ROS2.md                      # Beginner guide to ROS 2, colcon, and symlinks
 └── README.md                             # Documentation
 ```
@@ -71,9 +73,10 @@ ros2_polar_persuit/
 ### Key Files by Package
 
 #### 1. `demo_talker`
-- **[`package.xml`](src/demo_talker/package.xml)**: Declares package metadata and dependencies (`rclcpp`, `std_msgs`, `ament_cmake`).
-- **[`CMakeLists.txt`](src/demo_talker/CMakeLists.txt)**: Defines the `talker_node` executable, links `rclcpp::rclcpp` and `std_msgs::std_msgs`, and installs the binary to `lib/demo_talker`.
+- **[`package.xml`](src/demo_talker/package.xml)**: Declares package metadata and dependencies (`rclcpp`, `std_msgs`, `geometry_msgs`, `tf2`, `tf2_ros`, `tutorial_interfaces`, `ament_cmake`).
+- **[`CMakeLists.txt`](src/demo_talker/CMakeLists.txt)**: Defines `talker_node` and `polar_pi_controller_node`, links their ROS 2/TF2/interface targets, and installs both binaries to `lib/demo_talker`.
 - **[`src/talker.cpp`](src/demo_talker/src/talker.cpp)**: Implements the `MinimalPublisher` node in C++.
+- **[`src/polar_pi_controller_node.cpp`](src/demo_talker/src/polar_pi_controller_node.cpp)**: Implements `PolarPIControllerNode`, a 100 Hz closed-loop polar PI tracking controller subscribing to `/detected_obstacle`, looking up `odom` → `base_link` via TF2, publishing `/cmd_vel`, and exposing `/set_tracking_mode` (`SetTrackingMode`).
 
 #### 2. `tutorial_interfaces` (Interface Definitions Only)
 - **[`package.xml`](src/tutorial_interfaces/package.xml)**: Adds three tags beyond a normal `ament_cmake` package:
@@ -117,35 +120,61 @@ ros2_polar_persuit/
 
 ---
 
-## 📚 Libraries & Headers Used
+## 📚 ROS 2 & C++ Libraries Used
 
-The nodes across [`src/`](src) use:
+### ROS 2 Packages & Libraries
 
-| Header | Origin | Purpose |
+| Library / Package | What It Is | How It Is Used in This Project |
 | :--- | :--- | :--- |
-| `<chrono>` | **C++ Standard Library (STL)** | Time utilities and duration literals (e.g. `50ms`, `500ms`, `1s`, `1000ms` via `using namespace std::chrono_literals`). |
-| `<cmath>` | **C++ Standard Library (STL)** | Trigonometric functions (`std::cos`, `std::sin`) for circular trajectory motion in `cpp_tf2_demo`. |
-| `<cstdlib>` | **C++ Standard Library (STL)** | String-to-integer conversion (`std::atoll`) for CLI arguments in the service client. |
-| `<memory>` | **C++ Standard Library (STL)** | Smart pointers (`std::shared_ptr`, `std::unique_ptr`, `std::make_shared`, `std::make_unique`) and function binding (`std::bind`). |
-| `<string>` | **C++ Standard Library (STL)** | String handling (`std::string`) and type conversions (`std::to_string`). |
-| `<vector>` | **C++ Standard Library (STL)** | Dynamic arrays (`std::vector`) for `JointState` names, positions, and velocities. |
-| `"rclcpp/rclcpp.hpp"` | **ROS 2 (`rclcpp` package)** | Core C++ client library (`rclcpp::Node`, publishers, services, clients, parameters, timers, `RCLCPP_INFO`, `init`, `spin`, `spin_until_future_complete`, `shutdown`). |
-| `"std_msgs/msg/string.hpp"` | **ROS 2 (`std_msgs` package)** | Generated C++ struct for `std_msgs::msg::String`. |
-| `"geometry_msgs/msg/point_stamped.hpp"` | **ROS 2 (`geometry_msgs` package)** | Message type representing a 3D point `(x, y, z)` stamped with a frame ID and timestamp. |
-| `"geometry_msgs/msg/transform_stamped.hpp"` | **ROS 2 (`geometry_msgs` package)** | Message type representing a stamped 3D translation and rotation between `header.frame_id` and `child_frame_id`. |
-| `"geometry_msgs/msg/twist.hpp"` | **ROS 2 (`geometry_msgs` package)** | Velocity command message (`linear` and `angular` 3D vectors) used on `/cmd_vel`. |
-| `"sensor_msgs/msg/joint_state.hpp"` | **ROS 2 (`sensor_msgs` package)** | Joint state message (`name`, `position`, `velocity`) published on `/joint_states`. |
-| `"visualization_msgs/msg/marker.hpp"` | **ROS 2 (`visualization_msgs` package)** | RViz2 3D shape/marker message (`Marker::SPHERE`) published on `/target_marker`. |
-| `"tf2/exceptions.hpp"` | **ROS 2 (`tf2` package)** | Defines `tf2::TransformException` and subclasses for catching missing or timed-out transform lookups. |
-| `"tf2/time.hpp"` | **ROS 2 (`tf2` package)** | TF2 time and duration helpers such as `tf2::durationFromSec` for transform lookup timeouts. |
-| `"tf2/LinearMath/Quaternion.hpp"` | **ROS 2 (`tf2` package)** | `tf2::Quaternion` class for converting Roll-Pitch-Yaw angles (`setRPY`) into quaternion components (`x`, `y`, `z`, `w`). |
-| `"tf2_geometry_msgs/tf2_geometry_msgs.hpp"` | **ROS 2 (`tf2_geometry_msgs` package)** | Template specializations allowing `tf2_ros::Buffer::transform()` to transform `geometry_msgs` types like `PointStamped`. |
-| `"tf2_ros/buffer.hpp"` | **ROS 2 (`tf2_ros` package)** | `tf2_ros::Buffer` stores received transforms over time and resolves transform chains between frames. |
-| `"tf2_ros/static_transform_broadcaster.hpp"` | **ROS 2 (`tf2_ros` package)** | `tf2_ros::StaticTransformBroadcaster` for publishing fixed transforms once on `/tf_static`. |
-| `"tf2_ros/transform_broadcaster.hpp"` | **ROS 2 (`tf2_ros` package)** | `tf2_ros::TransformBroadcaster` for publishing time-varying transforms on `/tf`. |
-| `"tf2_ros/transform_listener.hpp"` | **ROS 2 (`tf2_ros` package)** | `tf2_ros::TransformListener` subscribes to `/tf` and `/tf_static` and feeds transforms into a `tf2_ros::Buffer`. |
-| `"tutorial_interfaces/msg/detected_obstacle.hpp"` | **Workspace (`tutorial_interfaces`)** | Generated C++ message type built from [`DetectedObstacle.msg`](src/tutorial_interfaces/msg/DetectedObstacle.msg). |
-| `"tutorial_interfaces/srv/add_three_ints.hpp"` | **Workspace (`tutorial_interfaces`)** | Generated C++ service types (`AddThreeInts::Request`, `AddThreeInts::Response`) built from [`AddThreeInts.srv`](src/tutorial_interfaces/srv/AddThreeInts.srv). |
+| **`rclcpp`** | Official ROS 2 C++ client library for creating nodes, DDS pub/sub, services, timers, parameters, and executors. | Every C++ node inherits from or instantiates `rclcpp::Node`: `MinimalPublisher` publishes via `create_publisher` and `create_wall_timer` in [`talker.cpp`](src/demo_talker/src/talker.cpp); `add_three_ints_server`/`client` use `create_service`, `create_client`, `wait_for_service`, `async_send_request`, and `spin_until_future_complete`; `MinimalParam` uses `declare_parameter`/`get_parameter` in [`cpp_parameters_node.cpp`](src/cpp_parameters/src/cpp_parameters_node.cpp); and `DiffDriveSimNode`/`ObstaclePerceptionNode` drive 50 Hz/20 Hz timers and `/cmd_vel` subscriptions. |
+| **`tf2`** | Core ROS 2 transform math library (quaternions, rotation matrices/RPY, timestamps, and transform exceptions). | `tf2::Quaternion::setRPY` converts yaw angles into quaternions in [`diff_drive_sim_node.cpp`](src/cpp_tf2_demo/src/diff_drive_sim_node.cpp) and [`tf2_broadcaster_node.cpp`](src/cpp_tf2_demo/src/tf2_broadcaster_node.cpp); `tf2::Matrix3x3::getRPY` extracts robot yaw in [`polar_pi_controller_node.cpp`](src/demo_talker/src/polar_pi_controller_node.cpp); `tf2::durationFromSec` and `tf2::TransformException` handle lookup timeouts and missing frames. |
+| **`tf2_ros`** | ROS 2 TF2 middleware bindings for broadcasting transforms over `/tf` & `/tf_static` and buffering them in listeners. | `FramePublisher` uses `StaticTransformBroadcaster` (`base_link` → `sensor_link` on `/tf_static`) and `TransformBroadcaster` (`odom` → `base_link` on `/tf`); `DiffDriveSimNode` broadcasts simulated odometry; `FrameListener`, `ObstaclePerceptionNode`, and `PolarPIControllerNode` pair `tf2_ros::Buffer` with `tf2_ros::TransformListener` to resolve frame chains. |
+| **`tf2_geometry_msgs`** | Bridge library providing TF2 conversion traits for `geometry_msgs` types. | Included in [`obstacle_perception_node.cpp`](src/cpp_tf2_demo/src/obstacle_perception_node.cpp) and [`tf2_listener_node.cpp`](src/cpp_tf2_demo/src/tf2_listener_node.cpp) so `tf_buffer_->transform(...)` can directly transform `geometry_msgs::msg::PointStamped` between `odom`, `base_link`, and `sensor_link`. |
+| **`std_msgs`** | Standard primitive ROS 2 message definitions (`String`, `Header`, etc.). | [`talker.cpp`](src/demo_talker/src/talker.cpp) publishes `std_msgs::msg::String` on `/topic`; [`DetectedObstacle.msg`](src/tutorial_interfaces/msg/DetectedObstacle.msg) embeds `std_msgs/Header` for timestamp and frame ID metadata. |
+| **`geometry_msgs`** | Standard ROS 2 geometric messages (points, poses, twists, transforms). | [`diff_drive_sim_node.cpp`](src/cpp_tf2_demo/src/diff_drive_sim_node.cpp) and [`polar_pi_controller_node.cpp`](src/demo_talker/src/polar_pi_controller_node.cpp) communicate via `Twist` on `/cmd_vel` and `TransformStamped` on `/tf`; [`obstacle_perception_node.cpp`](src/cpp_tf2_demo/src/obstacle_perception_node.cpp) and [`tf2_listener_node.cpp`](src/cpp_tf2_demo/src/tf2_listener_node.cpp) transform `PointStamped`; [`DetectedObstacle.msg`](src/tutorial_interfaces/msg/DetectedObstacle.msg) stores `geometry_msgs/Point`. |
+| **`sensor_msgs`** | Standard ROS 2 sensor and robot joint messages. | [`diff_drive_sim_node.cpp`](src/cpp_tf2_demo/src/diff_drive_sim_node.cpp) publishes `sensor_msgs::msg::JointState` (`left_wheel_joint`, `right_wheel_joint` positions & velocities) on `/joint_states` so `robot_state_publisher` animates the URDF wheels. |
+| **`visualization_msgs`** | Standard ROS 2 3D visualization messages for RViz2. | [`obstacle_perception_node.cpp`](src/cpp_tf2_demo/src/obstacle_perception_node.cpp) publishes a red/orange `visualization_msgs::msg::Marker` (`Marker::SPHERE`) on `/target_marker` in the `odom` frame. |
+| **`rcl_interfaces`** | Core ROS 2 node/parameter/logging interface definitions (pulled in via `rclcpp`). | [`cpp_parameters_node.cpp`](src/cpp_parameters/src/cpp_parameters_node.cpp) populates `rcl_interfaces::msg::ParameterDescriptor` to attach documentation to `"my_parameter"`. |
+| **`tutorial_interfaces`** | Workspace custom interface package generating C++/Python bindings from `.msg` and `.srv` files. | Provides `DetectedObstacle` (published by `obstacle_perception_node` and consumed by `polar_pi_controller_node` on `/detected_obstacle`), `SetTrackingMode` (served by `polar_pi_controller_node` on `/set_tracking_mode`), `AddThreeInts` (used by `cpp_srvcli`), and `Num`. |
+| **`ament_cmake`** | ROS 2 CMake build system and package registration framework. | Used in every package's `CMakeLists.txt` to locate dependencies (`find_package`), compile targets, install executables/configs/URDFs, and register packages via `ament_package()`. |
+| **`rosidl_default_generators`** / **`rosidl_default_runtime`** | ROS 2 interface definition compiler and DDS runtime serialization support. | Declared in [`tutorial_interfaces/package.xml`](src/tutorial_interfaces/package.xml) and invoked via `rosidl_generate_interfaces(...)` to turn `.msg`/`.srv` files into C++ headers and Python types. |
+| **`launch`** & **`launch_ros`** | ROS 2 Python launch framework for orchestrating multi-node startups. | [`cpp_parameters_launch.py`](src/cpp_parameters/launch/cpp_parameters_launch.py) launches two `minimal_param_node` instances with YAML and inline parameters; [`display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py) launches `robot_state_publisher`, `joint_state_publisher_gui`, and `rviz2`. |
+| **`ament_index_python`** | Python utility for locating installed ROS 2 package share directories at runtime. | Both launch files call `get_package_share_directory(...)` to resolve installed paths to [`params.yaml`](src/cpp_parameters/config/params.yaml) and [`simple_bot.urdf`](src/urdf_tutorial_bot/urdf/simple_bot.urdf). |
+| **`robot_state_publisher`**, **`joint_state_publisher_gui`**, **`rviz2`** | Standard ROS 2 URDF kinematics publisher, joint slider GUI, and 3D visualizer. | [`display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py) and the diff-drive perception stack use `robot_state_publisher` to turn `simple_bot.urdf` + `/joint_states` into `/tf`/`/tf_static`, and `rviz2` (with [`trackin_view.rviz`](src/urdf_tutorial_bot/rviz/trackin_view.rviz)) to visualize the robot and target marker. |
+| **`ament_lint_auto`** / **`ament_lint_common`** | ROS 2 automated linter/test suite integration for CMake, XML, C++, and Python. | Declared as `<test_depend>` across all workspace packages so `colcon test` runs style and manifest checks. |
+
+### C++ Standard Library (STL) & Header Reference
+
+Built with standard C++ (compiled via `ament_cmake` with `-Wall -Wextra -Wpedantic`), the nodes across [`src/`](src) use the following STL and ROS 2 headers:
+
+| Header | Library | What It Provides & How It Is Used in Code |
+| :--- | :--- | :--- |
+| `<algorithm>` | **C++ STL** | `std::max` and `std::clamp` compute cosine line-of-sight gating, anti-windup integral clamping, and velocity saturation in [`polar_pi_controller_node.cpp`](src/demo_talker/src/polar_pi_controller_node.cpp). |
+| `<chrono>` | **C++ STL** | Time and duration library (`std::chrono_literals`): powers timer intervals (`10ms`, `20ms`, `50ms`, `500ms`, `1000ms`) and service discovery polling (`1s` in `wait_for_service`). |
+| `<cmath>` | **C++ STL** | Standard math functions: `std::cos`/`std::sin` compute circular trajectories and RK2 midpoint kinematics (`diff_drive_sim_node`, `tf2_broadcaster_node`, `obstacle_perception_node`); `std::atan2`/`std::hypot` normalize angles (`warp_to_pi`) and compute polar `range` and `bearing`. |
+| `<cstdlib>` | **C++ STL** | C standard utilities: `std::atoll` converts CLI integer arguments (`argv[1..3]`) into 64-bit integers in [`add_three_ints_client.cpp`](src/cpp_srvcli/src/add_three_ints_client.cpp). |
+| `<memory>` | **C++ STL** | Smart pointers and function binding: `std::shared_ptr`/`std::make_shared` manage node lifetimes, service requests, and `TransformListener`/`StaticTransformBroadcaster`; `std::unique_ptr`/`std::make_unique` own `tf2_ros::Buffer` and `TransformBroadcaster`; `std::bind` binds `MinimalPublisher::timer_callback`. |
+| `<string>` | **C++ STL** | String handling: `std::string` stores parameter values and joint names, and `std::to_string` formats the counter message in [`talker.cpp`](src/demo_talker/src/talker.cpp). |
+| `<vector>` | **C++ STL** | Contiguous dynamic array: `std::vector` populates `JointState.name`, `position`, and `velocity` arrays in [`diff_drive_sim_node.cpp`](src/cpp_tf2_demo/src/diff_drive_sim_node.cpp). |
+| `"rclcpp/rclcpp.hpp"` | **ROS 2 (`rclcpp`)** | Core C++ API (`rclcpp::Node`, `create_publisher`, `create_subscription`, `create_service`, `create_client`, `create_wall_timer`, `declare_parameter`, `get_parameter`, `RCLCPP_INFO`/`WARN_THROTTLE`, `init`, `spin`, `spin_until_future_complete`, `shutdown`). |
+| `"std_msgs/msg/string.hpp"` | **ROS 2 (`std_msgs`)** | Generated struct for `std_msgs::msg::String` published on `/topic` by `MinimalPublisher`. |
+| `"geometry_msgs/msg/point_stamped.hpp"` | **ROS 2 (`geometry_msgs`)** | Stamped 3D point `(x, y, z)` transformed across `odom`, `base_link`, and `sensor_link` in `tf2_listener_node` and `obstacle_perception_node`. |
+| `"geometry_msgs/msg/transform_stamped.hpp"` | **ROS 2 (`geometry_msgs`)** | Stamped translation + quaternion rotation broadcast on `/tf` and `/tf_static` by `tf2_broadcaster_node` and `diff_drive_sim_node`. |
+| `"geometry_msgs/msg/twist.hpp"` | **ROS 2 (`geometry_msgs`)** | Planar velocity command (`linear.x`, `angular.z`) received on `/cmd_vel` by `diff_drive_sim_node`. |
+| `"sensor_msgs/msg/joint_state.hpp"` | **ROS 2 (`sensor_msgs`)** | Wheel joint angles and angular velocities published on `/joint_states` by `diff_drive_sim_node`. |
+| `"visualization_msgs/msg/marker.hpp"` | **ROS 2 (`visualization_msgs`)** | 3D `Marker::SPHERE` message published on `/target_marker` by `obstacle_perception_node` for RViz2. |
+| `"tf2/exceptions.hpp"` | **ROS 2 (`tf2`)** | `tf2::TransformException` caught in `try`/`catch` blocks when the TF tree is not yet populated. |
+| `"tf2/time.hpp"` | **ROS 2 (`tf2`)** | `tf2::durationFromSec(...)` specifying transform lookup timeouts (`0.05` s and `0.1` s). |
+| `"tf2/LinearMath/Matrix3x3.hpp"` | **ROS 2 (`tf2`)** | `tf2::Matrix3x3(q).getRPY(...)` extracting robot yaw (`robot_theta`) from the `odom` → `base_link` quaternion in `polar_pi_controller_node`. |
+| `"tf2/LinearMath/Quaternion.hpp"` | **ROS 2 (`tf2`)** | `tf2::Quaternion::setRPY(...)` converting planar heading `theta_` or `angle_` into `(x, y, z, w)` quaternions (and constructing quaternions for RPY extraction). |
+| `"tf2_geometry_msgs/tf2_geometry_msgs.hpp"` | **ROS 2 (`tf2_geometry_msgs`)** | Template specializations enabling `tf_buffer_->transform()` on `PointStamped`. |
+| `"tf2_ros/buffer.hpp"` | **ROS 2 (`tf2_ros`)** | `tf2_ros::Buffer` caching transforms and resolving multi-hop chains (`odom` → `base_link` → `sensor_link`). |
+| `"tf2_ros/static_transform_broadcaster.hpp"` | **ROS 2 (`tf2_ros`)** | `tf2_ros::StaticTransformBroadcaster` publishing the fixed `base_link` → `sensor_link` mount once on `/tf_static`. |
+| `"tf2_ros/transform_broadcaster.hpp"` | **ROS 2 (`tf2_ros`)** | `tf2_ros::TransformBroadcaster` streaming `odom` → `base_link` transforms on `/tf` at 20 Hz / 50 Hz. |
+| `"tf2_ros/transform_listener.hpp"` | **ROS 2 (`tf2_ros`)** | `tf2_ros::TransformListener` subscribing to `/tf` and `/tf_static` to feed `tf2_ros::Buffer`. |
+| `"tutorial_interfaces/msg/detected_obstacle.hpp"` | **Workspace (`tutorial_interfaces`)** | Generated C++ message from [`DetectedObstacle.msg`](src/tutorial_interfaces/msg/DetectedObstacle.msg) published on `/detected_obstacle` and subscribed to by `polar_pi_controller_node`. |
+| `"tutorial_interfaces/srv/add_three_ints.hpp"` | **Workspace (`tutorial_interfaces`)** | Generated C++ `Request`/`Response` types from [`AddThreeInts.srv`](src/tutorial_interfaces/srv/AddThreeInts.srv) used on `/add_three_ints`. |
+| `"tutorial_interfaces/srv/set_tracking_mode.hpp"` | **Workspace (`tutorial_interfaces`)** | Generated C++ `Request`/`Response` types from [`SetTrackingMode.srv`](src/tutorial_interfaces/srv/SetTrackingMode.srv) used to arm/disarm `polar_pi_controller_node` on `/set_tracking_mode`. |
 
 ---
 
@@ -227,6 +256,12 @@ TF2 tracks 3D relationships between coordinate frames over time as a tree (`odom
   - `joint_state_publisher_gui` provides sliders for non-fixed joints and publishes angles on `/joint_states`.
   - `robot_state_publisher` reads `robot_description` + `/joint_states` and broadcasts the resulting link transforms to `/tf` and `/tf_static` (plus `/robot_description`).
   - `rviz2` subscribes to `/robot_description` and TF2 to render the 3D robot model.
+
+### 8. Closed-Loop Polar PI Pursuit Controller (`demo_talker`)
+In [`src/polar_pi_controller_node.cpp`](src/demo_talker/src/polar_pi_controller_node.cpp), `PolarPIControllerNode` closes the feedback loop between perception (`obstacle_perception_node`) and simulation (`diff_drive_sim_node`) at 100 Hz (`10ms`):
+- **Safety & mode gating**: Starts in `STANDBY` unless `start_armed` is `true`, and toggles via `/set_tracking_mode` (`SetTrackingMode`). Publishes zero velocity if disarmed, if `/detected_obstacle` is invalid or older than `kObsTimeoutSec` (`0.5` s), or if `odom` → `base_link` lookup fails.
+- **Polar errors & PI control**: Computes range error `e_r = range - target_standoff_dist` and wrapped heading error `e_theta = wrap_to_pi(target_bearing - robot_theta)`.
+- **Gating, deadbands & anti-windup**: Scales linear velocity by `max(0.0, cos(e_theta))` so the robot turns toward the target before driving forward, applies deadbands (`kRangeDeadband = 0.03` m, `kHeadingDeadband = 0.02` rad), clamps velocity outputs to `max_linear_speed`/`max_angular_speed`, and integrates errors only when unsaturated (`kMaxRangeIntegral = 1.5`, `kMaxHeadingIntegral = 1.0`).
 
 ---
 
@@ -380,6 +415,31 @@ ros2 param set /obstacle_perception_node move_target false
 source install/setup.bash
 ros2 run rviz2 rviz2 -d src/urdf_tutorial_bot/rviz/trackin_view.rviz
 ```
+
+### 7c. Run Closed-Loop Polar Pursuit (`polar_pi_controller_node`)
+With `diff_drive_sim_node`, `robot_state_publisher`, `obstacle_perception_node`, and (optionally) `rviz2` running from **7b**:
+
+**Start the Polar PI controller (replaces manual `/cmd_vel` publishing):**
+```bash
+source install/setup.bash
+ros2 run demo_talker polar_pi_controller_node
+```
+
+**Arm tracking via `/set_tracking_mode`:**
+```bash
+source install/setup.bash
+ros2 service call /set_tracking_mode tutorial_interfaces/srv/SetTrackingMode "{enable: true}"
+```
+
+**Tune controller parameters live (e.g., standoff distance):**
+```bash
+ros2 param set /polar_pi_controller_node target_standoff_dist 1.8
+```
+
+**Disarm tracking:**
+```bash
+ros2 service call /set_tracking_mode tutorial_interfaces/srv/SetTrackingMode "{enable: false}"
+```
 Or open a blank `ros2 run rviz2 rviz2` session and configure it manually:
 1. Set **Global Options → Fixed Frame** to `odom`.
 2. Click **Add** and add:
@@ -434,12 +494,16 @@ In another sourced terminal while nodes are running:
   ros2 run tf2_ros tf2_echo odom sensor_link
   ros2 run tf2_tools view_frames
   ```
-- **Inspect diff-drive sim & obstacle perception (`cpp_tf2_demo` + `tutorial_interfaces`):**
+- **Inspect diff-drive sim, perception & Polar PI controller (`cpp_tf2_demo` + `demo_talker` + `tutorial_interfaces`):**
   ```bash
   ros2 interface show tutorial_interfaces/msg/DetectedObstacle
+  ros2 interface show tutorial_interfaces/srv/SetTrackingMode
   ros2 topic echo /detected_obstacle --once
   ros2 topic echo /target_marker --once
+  ros2 topic echo /cmd_vel
   ros2 param set /obstacle_perception_node move_target false
+  ros2 param list /polar_pi_controller_node
+  ros2 param set /polar_pi_controller_node target_standoff_dist 1.8
   ```
 - **Inspect URDF & joint states (`urdf_tutorial_bot`):**
   ```bash
