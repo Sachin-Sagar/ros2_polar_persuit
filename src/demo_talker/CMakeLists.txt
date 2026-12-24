@@ -32,6 +32,7 @@ target_link_libraries(talker_node
   std_msgs::std_msgs
 )
 
+# Closed-loop polar PI tracking controller executable
 add_executable(polar_pi_controller_node src/polar_pi_controller_node.cpp)
 target_link_libraries( polar_pi_controller_node PUBLIC
 rclcpp::rclcpp

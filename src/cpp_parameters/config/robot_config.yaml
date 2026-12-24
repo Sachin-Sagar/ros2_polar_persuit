@@ -1,0 +1,17 @@
+# Runtime parameters for the full polar-pursuit simulation stack
+# Loaded by cpp_parameters/launch/full_robot_system.launch.py
+
+obstacle_perception_node:
+  ros__parameters:
+    move_target: true          # Orbit the simulated target when true; freeze it when false
+
+polar_pi_controller_node:
+  ros__parameters:
+    target_standoff_dist: 1.20 # Desired radial standoff distance from target (m)
+    linear_gain: 0.80          # Proportional gain for range error
+    linear_integral_gain: 0.15 # Integral gain for range error
+    angular_gain: 2.00         # Proportional gain for heading error
+    angular_integral_gain: 0.10 # Integral gain for heading error
+    max_linear_speed: 0.80     # Saturated linear velocity limit (m/s)
+    max_angular_speed: 1.80    # Saturated angular velocity limit (rad/s)
+    start_armed: false         # Start in STANDBY until /set_tracking_mode enables tracking

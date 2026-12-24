@@ -35,13 +35,15 @@ ros2_polar_persuit/
 │   │   └── src/
 │   │       ├── add_three_ints_server.cpp # Service server node (/add_three_ints)
 │   │       └── add_three_ints_client.cpp # Service client node
-│   ├── cpp_parameters/                   # ROS 2 parameters, YAML config & launch file
+│   ├── cpp_parameters/                   # ROS 2 parameters, YAML configs & launch files
 │   │   ├── CMakeLists.txt                # Builds minimal_param_node & installs launch/config
-│   │   ├── package.xml                   # Depends on rclcpp
+│   │   ├── package.xml                   # Declares rclcpp & runtime launch/stack dependencies
 │   │   ├── config/
-│   │   │   └── params.yaml               # YAML parameter overrides
+│   │   │   ├── params.yaml               # YAML parameter overrides for minimal_param_node
+│   │   │   └── robot_config.yaml         # YAML parameters for perception & Polar PI controller
 │   │   ├── launch/
-│   │   │   └── cpp_parameters_launch.py  # Launches nodes with YAML & inline params
+│   │   │   ├── cpp_parameters_launch.py  # Launches minimal_param_node with YAML & inline params
+│   │   │   └── full_robot_system.launch.py # Launches full diff-drive, perception, controller & RViz2 stack
 │   │   └── src/
 │   │       └── cpp_parameters_node.cpp   # Parameter demo node (MinimalParam)
 │   ├── cpp_tf2_demo/                     # TF2 frame broadcaster, listener, diff-drive sim & perception
@@ -97,11 +99,13 @@ ros2_polar_persuit/
 - **[`src/add_three_ints_client.cpp`](src/cpp_srvcli/src/add_three_ints_client.cpp)**: Parses three integers from CLI args, waits for `/add_three_ints`, sends an async request, and prints the sum.
 
 #### 4. `cpp_parameters` (ROS 2 Parameters & Launch)
-- **[`package.xml`](src/cpp_parameters/package.xml)**: Declares a dependency on `rclcpp`.
+- **[`package.xml`](src/cpp_parameters/package.xml)**: Declares a build/run dependency on `rclcpp` plus `<exec_depend>` entries (`launch`, `launch_ros`, `ament_index_python`, `cpp_tf2_demo`, `demo_talker`, `robot_state_publisher`, `rviz2`, `urdf_tutorial_bot`) for launching the full system.
 - **[`CMakeLists.txt`](src/cpp_parameters/CMakeLists.txt)**: Builds `minimal_param_node` and installs `launch/` and `config/` into `share/cpp_parameters`.
 - **[`src/cpp_parameters_node.cpp`](src/cpp_parameters/src/cpp_parameters_node.cpp)**: Implements `MinimalParam`, declaring `"my_parameter"` (default `"world"`) with a `ParameterDescriptor` and logging it every `1000ms`.
 - **[`config/params.yaml`](src/cpp_parameters/config/params.yaml)**: Overrides `my_parameter` to `"earth"` for `minimal_param_node`.
+- **[`config/robot_config.yaml`](src/cpp_parameters/config/robot_config.yaml)**: Configures `obstacle_perception_node` (`move_target`) and `polar_pi_controller_node` (standoff distance, PI gains, speed limits, and `start_armed`).
 - **[`launch/cpp_parameters_launch.py`](src/cpp_parameters/launch/cpp_parameters_launch.py)**: Launches two `minimal_param_node` instances—one configured from `params.yaml` and one with an inline parameter dictionary (`"lyrical"`).
+- **[`launch/full_robot_system.launch.py`](src/cpp_parameters/launch/full_robot_system.launch.py)**: Orchestrates `robot_state_publisher`, `diff_drive_sim_node`, `obstacle_perception_node`, `polar_pi_controller_node`, and (optionally via `use_rviz`) `rviz2` using `robot_config.yaml` (overridable via `config_file`).
 
 #### 5. `cpp_tf2_demo` (TF2, Differential-Drive Sim & Obstacle Perception)
 - **[`package.xml`](src/cpp_tf2_demo/package.xml)**: Declares dependencies on `rclcpp`, `geometry_msgs`, `sensor_msgs`, `tf2`, `tf2_ros`, `tf2_geometry_msgs`, `tutorial_interfaces`, and `visualization_msgs`.
@@ -113,7 +117,7 @@ ros2_polar_persuit/
 
 #### 6. `urdf_tutorial_bot` (URDF Robot Model & RViz2 Display)
 - **[`package.xml`](src/urdf_tutorial_bot/package.xml)**: Declares package metadata and `ament_cmake` build tool dependency.
-- **[`CMakeLists.txt`](src/urdf_tutorial_bot/CMakeLists.txt)**: Installs `urdf/` and `launch/` into `share/urdf_tutorial_bot` so `ros2 launch` and `ament_index_python` can locate them.
+- **[`CMakeLists.txt`](src/urdf_tutorial_bot/CMakeLists.txt)**: Installs `urdf/`, `launch/`, and `rviz/` into `share/urdf_tutorial_bot` so `ros2 launch` and `ament_index_python` can locate them.
 - **[`urdf/simple_bot.urdf`](src/urdf_tutorial_bot/urdf/simple_bot.urdf)**: Defines the `simple_bot` kinematic tree (`base_link` chassis, continuous `left_wheel`/`right_wheel` joints, and fixed `sensor_link` mount) with `<material>` colors and `<visual>` geometries.
 - **[`rviz/trackin_view.rviz`](src/urdf_tutorial_bot/rviz/trackin_view.rviz)**: Pre-configured RViz2 display config (`odom` fixed frame, `Grid`, `RobotModel` on `/robot_description`, `TF`, and `Marker` on `/target_marker`).
 - **[`launch/display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py)**: Reads `simple_bot.urdf` into `robot_description` and launches `robot_state_publisher`, `joint_state_publisher_gui`, and `rviz2`.
@@ -138,8 +142,8 @@ ros2_polar_persuit/
 | **`tutorial_interfaces`** | Workspace custom interface package generating C++/Python bindings from `.msg` and `.srv` files. | Provides `DetectedObstacle` (published by `obstacle_perception_node` and consumed by `polar_pi_controller_node` on `/detected_obstacle`), `SetTrackingMode` (served by `polar_pi_controller_node` on `/set_tracking_mode`), `AddThreeInts` (used by `cpp_srvcli`), and `Num`. |
 | **`ament_cmake`** | ROS 2 CMake build system and package registration framework. | Used in every package's `CMakeLists.txt` to locate dependencies (`find_package`), compile targets, install executables/configs/URDFs, and register packages via `ament_package()`. |
 | **`rosidl_default_generators`** / **`rosidl_default_runtime`** | ROS 2 interface definition compiler and DDS runtime serialization support. | Declared in [`tutorial_interfaces/package.xml`](src/tutorial_interfaces/package.xml) and invoked via `rosidl_generate_interfaces(...)` to turn `.msg`/`.srv` files into C++ headers and Python types. |
-| **`launch`** & **`launch_ros`** | ROS 2 Python launch framework for orchestrating multi-node startups. | [`cpp_parameters_launch.py`](src/cpp_parameters/launch/cpp_parameters_launch.py) launches two `minimal_param_node` instances with YAML and inline parameters; [`display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py) launches `robot_state_publisher`, `joint_state_publisher_gui`, and `rviz2`. |
-| **`ament_index_python`** | Python utility for locating installed ROS 2 package share directories at runtime. | Both launch files call `get_package_share_directory(...)` to resolve installed paths to [`params.yaml`](src/cpp_parameters/config/params.yaml) and [`simple_bot.urdf`](src/urdf_tutorial_bot/urdf/simple_bot.urdf). |
+| **`launch`** & **`launch_ros`** | ROS 2 Python launch framework for orchestrating multi-node startups. | [`cpp_parameters_launch.py`](src/cpp_parameters/launch/cpp_parameters_launch.py), [`full_robot_system.launch.py`](src/cpp_parameters/launch/full_robot_system.launch.py), and [`display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py) use `LaunchDescription`, `Node`, `DeclareLaunchArgument`, `LaunchConfiguration`, `IfCondition`, and `ParameterValue`. |
+| **`ament_index_python`** | Python utility for locating installed ROS 2 package share directories at runtime. | Launch files call `get_package_share_directory(...)` to resolve installed paths to [`params.yaml`](src/cpp_parameters/config/params.yaml), [`robot_config.yaml`](src/cpp_parameters/config/robot_config.yaml), [`simple_bot.urdf`](src/urdf_tutorial_bot/urdf/simple_bot.urdf), and [`trackin_view.rviz`](src/urdf_tutorial_bot/rviz/trackin_view.rviz). |
 | **`robot_state_publisher`**, **`joint_state_publisher_gui`**, **`rviz2`** | Standard ROS 2 URDF kinematics publisher, joint slider GUI, and 3D visualizer. | [`display_bot.launch.py`](src/urdf_tutorial_bot/launch/display_bot.launch.py) and the diff-drive perception stack use `robot_state_publisher` to turn `simple_bot.urdf` + `/joint_states` into `/tf`/`/tf_static`, and `rviz2` (with [`trackin_view.rviz`](src/urdf_tutorial_bot/rviz/trackin_view.rviz)) to visualize the robot and target marker. |
 | **`ament_lint_auto`** / **`ament_lint_common`** | ROS 2 automated linter/test suite integration for CMake, XML, C++, and Python. | Declared as `<test_depend>` across all workspace packages so `colcon test` runs style and manifest checks. |
 
@@ -415,6 +419,12 @@ ros2 param set /obstacle_perception_node move_target false
 source install/setup.bash
 ros2 run rviz2 rviz2 -d src/urdf_tutorial_bot/rviz/trackin_view.rviz
 ```
+Or open a blank `ros2 run rviz2 rviz2` session and configure it manually:
+1. Set **Global Options → Fixed Frame** to `odom`.
+2. Click **Add** and add:
+   - **TF** — shows `odom`, `base_link`, `sensor_link`, `left_wheel`, and `right_wheel`.
+   - **RobotModel** — set **Description Topic** to `/robot_description`.
+   - **Marker** — set **Topic** to `/target_marker`.
 
 ### 7c. Run Closed-Loop Polar Pursuit (`polar_pi_controller_node`)
 With `diff_drive_sim_node`, `robot_state_publisher`, `obstacle_perception_node`, and (optionally) `rviz2` running from **7b**:
@@ -440,12 +450,23 @@ ros2 param set /polar_pi_controller_node target_standoff_dist 1.8
 ```bash
 ros2 service call /set_tracking_mode tutorial_interfaces/srv/SetTrackingMode "{enable: false}"
 ```
-Or open a blank `ros2 run rviz2 rviz2` session and configure it manually:
-1. Set **Global Options → Fixed Frame** to `odom`.
-2. Click **Add** and add:
-   - **TF** — shows `odom`, `base_link`, `sensor_link`, `left_wheel`, and `right_wheel`.
-   - **RobotModel** — set **Description Topic** to `/robot_description`.
-   - **Marker** — set **Topic** to `/target_marker`.
+
+### 7d. Launch the Full Polar Pursuit System (`full_robot_system.launch.py`)
+Start `robot_state_publisher`, `diff_drive_sim_node`, `obstacle_perception_node`, `polar_pi_controller_node`, and `rviz2` together in one command:
+```bash
+source install/setup.bash
+ros2 launch cpp_parameters full_robot_system.launch.py
+```
+Optional launch arguments:
+```bash
+# Headless mode (without RViz2) or custom YAML parameter file
+ros2 launch cpp_parameters full_robot_system.launch.py use_rviz:=false
+ros2 launch cpp_parameters full_robot_system.launch.py config_file:=/path/to/custom_config.yaml
+```
+Once launched, arm tracking from another terminal:
+```bash
+ros2 service call /set_tracking_mode tutorial_interfaces/srv/SetTrackingMode "{enable: true}"
+```
 
 ### 8. Run `urdf_tutorial_bot`
 ```bash
